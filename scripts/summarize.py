@@ -9,6 +9,7 @@ Usage:
 """
 
 import os
+import re
 import sys
 import json
 import argparse
@@ -240,33 +241,151 @@ def _download_caption(url: str) -> Optional[str]:
     return None
 
 
-def _get_transcript_innertube_proxy(video_id: str) -> Optional[str]:
-    """Method 1: innertube ANDROID client + CF proxy to download captions"""
+def _extract_innertube_api_key(html_text: str) -> Optional[str]:
+    match = re.search(r'"INNERTUBE_API_KEY":"([^"]+)"', html_text)
+    return match.group(1) if match else None
+
+
+def _fetch_video_page(video_id: str) -> Optional[str]:
+    import requests
+
     try:
-        import innertube
-        
-        client = innertube.InnerTube('ANDROID')
-        data = client.player(video_id=video_id)
-        
-        if 'captions' not in data:
+        response = requests.get(
+            f"https://www.youtube.com/watch?v={video_id}",
+            headers={
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.6261.94 Safari/537.36"
+            },
+            timeout=15,
+        )
+        if response.status_code == 200 and response.text:
+            return response.text
+    except Exception:
+        pass
+    return None
+
+
+def _fetch_caption_tracks_with_clients(video_id: str, api_key: str) -> List[Dict]:
+    import requests
+
+    url = f"https://www.youtube.com/youtubei/v1/player?key={api_key}"
+    client_attempts = [
+        {
+            "name": "ANDROID",
+            "user_agent": "com.google.android.youtube/21.02.35 (Linux; U; Android 11) gzip",
+            "client": {
+                "hl": "en",
+                "gl": "US",
+                "clientName": "ANDROID",
+                "clientVersion": "21.02.35",
+                "androidSdkVersion": 30,
+                "osName": "Android",
+                "osVersion": "11",
+                "platform": "MOBILE",
+            },
+        },
+        {
+            "name": "WEB",
+            "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.6261.94 Safari/537.36",
+            "client": {
+                "hl": "en",
+                "gl": "US",
+                "clientName": "WEB",
+                "clientVersion": "2.20240619.06.00",
+            },
+        },
+        {
+            "name": "TVHTML5_SIMPLY_EMBEDDED_PLAYER",
+            "user_agent": "Mozilla/5.0 (Chromecast; Android TV 10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/118.0.5993.99 Safari/537.36",
+            "client": {
+                "hl": "en",
+                "gl": "US",
+                "clientName": "TVHTML5_SIMPLY_EMBEDDED_PLAYER",
+                "clientVersion": "2.0",
+                "clientScreen": "EMBED",
+                "platform": "TV",
+                "deviceMake": "Google",
+                "deviceModel": "Chromecast",
+                "osName": "Android",
+                "osVersion": "10",
+            },
+        },
+        {
+            "name": "IOS",
+            "user_agent": "com.google.ios.youtube/19.09.3 (iPhone; CPU iPhone OS 17_5 like Mac OS X)",
+            "client": {
+                "hl": "en",
+                "gl": "US",
+                "clientName": "IOS",
+                "clientVersion": "19.09.3",
+                "deviceMake": "Apple",
+                "deviceModel": "iPhone16,2",
+                "osName": "iOS",
+                "osVersion": "17.5",
+            },
+        },
+    ]
+
+    for attempt in client_attempts:
+        try:
+            response = requests.post(
+                url,
+                headers={
+                    "User-Agent": attempt["user_agent"],
+                    "Content-Type": "application/json",
+                },
+                json={
+                    "videoId": video_id,
+                    "context": {"client": attempt["client"]},
+                    "contentCheckOk": True,
+                    "racyCheckOk": True,
+                },
+                timeout=15,
+            )
+            if response.status_code != 200:
+                continue
+            data = response.json()
+            captions = data.get("captions")
+            if not captions:
+                continue
+            tracks = captions.get("playerCaptionsTracklistRenderer", {}).get("captionTracks") or []
+            if tracks:
+                return [{**track, "fetchUserAgent": attempt["user_agent"]} for track in tracks]
+        except Exception:
+            continue
+    return []
+
+
+def _pick_caption_track(tracks: List[Dict]) -> Optional[Dict]:
+    if not tracks:
+        return None
+    for prefer in ["en", "zh-Hans", "zh-Hant", "zh"]:
+        for track in tracks:
+            code = track.get("languageCode")
+            if code == prefer:
+                return track
+    return tracks[0]
+
+
+def _get_transcript_innertube_proxy(video_id: str) -> Optional[str]:
+    """Method 1: watch-page scrape + InnerTube multi-client fallback + caption XML"""
+    try:
+        video_page_html = _fetch_video_page(video_id)
+        if not video_page_html:
             return None
-        
-        caps = data['captions']['playerCaptionsTracklistRenderer']['captionTracks']
-        if not caps:
+
+        api_key = _extract_innertube_api_key(video_page_html)
+        if not api_key:
             return None
-        
-        # Priority: en > zh-Hans > zh > first available
-        cap_url = None
-        for prefer in ['en', 'zh-Hans', 'zh']:
-            for c in caps:
-                if c.get('languageCode') == prefer:
-                    cap_url = c['baseUrl']
-                    break
-            if cap_url:
-                break
+
+        caption_tracks = _fetch_caption_tracks_with_clients(video_id, api_key)
+        selected_track = _pick_caption_track(caption_tracks)
+        if not selected_track:
+            return None
+
+        cap_url = selected_track.get('baseUrl')
         if not cap_url:
-            cap_url = caps[0]['baseUrl']
-        
+            return None
+
         xml_text = _download_caption(cap_url)
         if not xml_text:
             return None
