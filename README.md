@@ -2,6 +2,8 @@
 
 Production-ready OpenClaw skill for YouTube video transcription and summarization.
 
+This version keeps installation and runtime behavior explicit. It does not auto-install Homebrew packages, does not read secrets from `~/.openclaw/openclaw.json`, and only uses a caption proxy when `CF_PROXY_URL` is explicitly set.
+
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.9+](https://img.shields.io/badge/python-3.9+-blue.svg)](https://www.python.org/downloads/)
 [![OpenClaw](https://img.shields.io/badge/openclaw-compatible-green.svg)](https://openclaw.ai)
@@ -20,7 +22,7 @@ Production-ready OpenClaw skill for YouTube video transcription and summarizatio
 ```bash
 # Install
 cd ~/.openclaw/skills
-git clone https://github.com/happynocode/openclaw-skill-youtube.git youtube-summarizer
+git clone https://github.com/ioridev/openclaw-skill-youtube.git youtube-summarizer
 cd youtube-summarizer
 ./setup.sh
 
@@ -40,9 +42,9 @@ cd youtube-summarizer
 
 Uses dual-method approach to ensure reliability:
 
-1. **Primary**: innertube ANDROID client + Cloudflare Workers proxy
+1. **Primary**: watch-page scrape + InnerTube multi-client fallback
    - Bypasses YouTube's cloud IP restrictions
-   - Works reliably from VPS environments
+   - Works without requiring a third-party proxy by default
    
 2. **Fallback**: youtube-transcript-api
    - Automatic fallback if primary method fails
@@ -199,10 +201,10 @@ export default {
 };
 ```
 
-Deploy to Cloudflare Workers, then update `scripts/summarize.py`:
+Deploy to Cloudflare Workers, then export an environment variable before running the tool:
 
-```python
-CF_PROXY_URL = 'https://your-proxy.workers.dev/?url='
+```bash
+export CF_PROXY_URL='https://your-proxy.workers.dev/?url='
 ```
 
 ## Dependencies
@@ -212,21 +214,24 @@ CF_PROXY_URL = 'https://your-proxy.workers.dev/?url='
 - `innertube` - YouTube API client (primary method)
 - Python 3.9+
 
-All dependencies are installed automatically by `setup.sh`.
+Python dependencies are installed from `requirements.txt` during `setup.sh`.
+`yt-dlp` must be installed separately before setup.
 
 ## Environment Variables
 
-- `OPENCLAW_GATEWAY_TOKEN` - OpenClaw API token for LLM calls
-- `OPENAI_API_KEY` - OpenAI API key (alternative)
+- `OPENCLAW_GATEWAY_TOKEN` - Token for the OpenClaw-compatible chat endpoint
+- `OPENCLAW_BASE_URL` - Base URL for the OpenClaw-compatible API (default: `http://localhost:3000/v1`)
+- `YOUTUBE_SUMMARIZER_MODEL` - Model used for summaries (default: `gpt-4o-mini`)
+- `CF_PROXY_URL` - Optional caption proxy prefix, disabled by default
 
-Configure in `~/.openclaw/openclaw.json` or set as environment variables.
+Set them as environment variables when needed.
 
 ## Model Configuration
 
-Edit `scripts/summarize.py` to use your preferred model:
+You can choose a model without editing the script:
 
-```python
-"model": "gpt-4o-mini",  # Change to your model
+```bash
+youtube-summarizer --url "https://www.youtube.com/watch?v=dQw4w9WgXcQ" --model gpt-4o-mini
 ```
 
 Examples:
@@ -249,6 +254,11 @@ Examples:
 ### yt-dlp errors
 - Update yt-dlp: `pip install -U yt-dlp`
 - Check video is publicly accessible
+
+### Summary generation fails
+- Ensure an OpenClaw-compatible chat endpoint is running at `OPENCLAW_BASE_URL`
+- Export `OPENCLAW_GATEWAY_TOKEN` before running the tool
+- If you do not need summaries, transcript extraction still works and the JSON output will include a fallback message
 
 ## Use Cases
 
@@ -282,7 +292,7 @@ MIT License - see [LICENSE](LICENSE) for details.
 
 - [OpenClaw Documentation](https://docs.openclaw.ai)
 - [OpenClaw Skills Hub](https://github.com/openclaw/skills)
-- [Report Issues](https://github.com/happynocode/openclaw-skill-youtube/issues)
+- [Report Issues](https://github.com/ioridev/openclaw-skill-youtube/issues)
 
 ---
 

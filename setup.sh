@@ -5,10 +5,10 @@ set -e
 
 SKILL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 VENV_DIR="$SKILL_DIR/venv"
+REQUIREMENTS_FILE="$SKILL_DIR/requirements.txt"
 
 echo "🔧 Setting up YouTube Summarizer skill..."
 
-# Check Python version
 if ! command -v python3 &> /dev/null; then
     echo "❌ Python 3 not found. Please install Python 3.9+"
     exit 1
@@ -17,33 +17,32 @@ fi
 PYTHON_VERSION=$(python3 --version | cut -d' ' -f2 | cut -d'.' -f1,2)
 echo "✅ Python version: $PYTHON_VERSION"
 
-# Check/install yt-dlp
 if ! command -v yt-dlp &> /dev/null; then
-    echo "📦 Installing yt-dlp..."
-    if command -v brew &> /dev/null; then
-        brew install yt-dlp
-    else
-        echo "❌ Homebrew not found. Please install yt-dlp manually:"
-        echo "   brew install yt-dlp"
-        exit 1
-    fi
+    echo "❌ yt-dlp not found. Please install it before running setup:"
+    echo "   brew install yt-dlp"
+    exit 1
 else
     echo "✅ yt-dlp found"
 fi
 
-# Create virtual environment
 if [ ! -d "$VENV_DIR" ]; then
     echo "📦 Creating virtual environment..."
     python3 -m venv "$VENV_DIR"
 fi
 
-# Activate and install dependencies
 echo "📦 Installing Python dependencies..."
 source "$VENV_DIR/bin/activate"
-pip install --quiet youtube-transcript-api requests innertube
+python3 -m pip install --quiet --upgrade pip
+python3 -m pip install --quiet -r "$REQUIREMENTS_FILE"
 
 echo ""
 echo "✅ Setup complete!"
+echo ""
+echo "Optional environment variables:"
+echo "  export OPENCLAW_GATEWAY_TOKEN='...'"
+echo "  export OPENCLAW_BASE_URL='http://localhost:3000/v1'"
+echo "  export YOUTUBE_SUMMARIZER_MODEL='gpt-4o-mini'"
+echo "  export CF_PROXY_URL='https://your-proxy.workers.dev/?url='  # optional"
 echo ""
 echo "Usage:"
 echo "  youtube-summarizer --url 'https://youtube.com/watch?v=VIDEO_ID'"

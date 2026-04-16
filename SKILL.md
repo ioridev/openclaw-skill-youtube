@@ -24,11 +24,16 @@ cd ~/.openclaw/skills/youtube-summarizer
 - `innertube` (绕过 YouTube 限流)
 - Python 3.9+
 
+安全说明：
+- 不再从 `~/.openclaw/openclaw.json` 读取 token
+- 仅在显式设置 `CF_PROXY_URL` 时才使用外部字幕代理
+- `yt-dlp` 需要预先安装，setup 不会自动调用 Homebrew
+
 ## 工作原理
 
 Skill 使用多种方法获取字幕，避免 YouTube 限流：
 
-1. **innertube ANDROID client + Cloudflare proxy** - 主要方法，绕过限流
+1. **watch-page scrape + InnerTube multi-client fallback** - 主要方法，绕过限流
 2. **youtube-transcript-api** - 备用方法
 
 这种双重方法确保即使 YouTube 封锁直接 API 访问也能可靠获取字幕。
@@ -140,8 +145,10 @@ payload:
 
 ## 环境变量
 
-- `OPENCLAW_GATEWAY_TOKEN` - OpenClaw API token（可选，用于 LLM 调用）
-- `OPENAI_API_KEY` - OpenAI API key（备用）
+- `OPENCLAW_GATEWAY_TOKEN` - OpenClaw 兼容 API token
+- `OPENCLAW_BASE_URL` - OpenClaw 兼容 API base URL，默认 `http://localhost:3000/v1`
+- `YOUTUBE_SUMMARIZER_MODEL` - 摘要模型，默认 `gpt-4o-mini`
+- `CF_PROXY_URL` - 可选字幕代理，默认关闭
 
 ## 故障排查
 
@@ -153,6 +160,11 @@ payload:
 ### yt-dlp 限流
 - 设置 `REQUEST_DELAY_SECONDS` (默认 3 秒)
 - 减少 `max_videos_per_channel`
+
+### 摘要生成失败
+- 确认 `OPENCLAW_BASE_URL` 指向可用的 OpenClaw 兼容 chat endpoint
+- 运行前导出 `OPENCLAW_GATEWAY_TOKEN`
+- 即使摘要失败，skill 仍会输出 transcript 检测结果和 fallback message
 
 ## 与旧脚本的区别
 

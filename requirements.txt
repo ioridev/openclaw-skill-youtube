@@ -1,0 +1,4 @@
+requests>=2.31.0,<3
+youtube-transcript-api>=0.6.2,<1
+innertube>=2.1.16,<3
+urllib3<2
