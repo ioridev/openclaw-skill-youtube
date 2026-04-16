@@ -186,7 +186,7 @@ def get_video_details(video_id: str) -> Optional[Dict]:
             "view_count": data.get("view_count", 0),
             "like_count": data.get("like_count", 0),
         }
-    except Exception:
+    except (OSError, subprocess.SubprocessError, json.JSONDecodeError, ValueError):
         return None
 
 
@@ -228,22 +228,20 @@ def _parse_caption_xml(xml_text: str) -> List[str]:
 
 
 def _download_caption(url: str) -> Optional[str]:
-    session = requests.Session()
-
     if CF_PROXY_URL:
         try:
             proxied = CF_PROXY_URL + urllib.parse.quote(url, safe="")
-            response = session.get(proxied, timeout=REQUEST_TIMEOUT)
+            response = requests.get(proxied, timeout=REQUEST_TIMEOUT)
             if response.status_code == 200 and response.text.strip():
                 return response.text
-        except Exception:
+        except requests.RequestException:
             pass
 
     try:
-        response = session.get(url, timeout=REQUEST_TIMEOUT)
+        response = requests.get(url, timeout=REQUEST_TIMEOUT)
         if response.status_code == 200 and response.text.strip():
             return response.text
-    except Exception:
+    except requests.RequestException:
         pass
 
     return None
